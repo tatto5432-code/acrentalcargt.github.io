@@ -42,31 +42,105 @@
     const reviewsLink = document.getElementById("resenasLink");
     const reviewsGrid = document.getElementById("reviewsGrid");
 
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+        "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+    }
+
+    function starsText(n) {
+        return "★".repeat(n) + "☆".repeat(5 - n);
+    }
+
+    // "2026-11-15" -> "Noviembre 2026" (sin usar Date para evitar desfases de zona horaria)
+    function mesAnio(fecha) {
+        const m = /^(\d{4})-(\d{2})/.exec(String(fecha || ""));
+        if (!m) return fecha ? String(fecha) : "";
+        const mes = MESES[Number(m[2]) - 1];
+        return mes ? mes.charAt(0).toUpperCase() + mes.slice(1) + " " + m[1] : "";
+    }
+
     if (reviews.length) {
 
-        reviews.forEach(r => {
-            const stars = Math.max(1, Math.min(5, Number(r.estrellas) || 5));
+        const clean = reviews.map(r => ({
+            nombre: String(r.nombre || "Cliente").trim(),
+            fecha: r.fecha,
+            vehiculo: r.vehiculo ? String(r.vehiculo).trim() : "",
+            texto: r.texto ? String(r.texto).trim() : "",
+            estrellas: Math.max(1, Math.min(5, Math.round(Number(r.estrellas) || 5)))
+        }));
 
-            const card = document.createElement("article");
-            card.className = "review-card fade";
+        // Las más recientes primero
+        clean.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
 
-            const starsEl = document.createElement("div");
-            starsEl.className = "review-stars";
-            starsEl.textContent = "★".repeat(stars) + "☆".repeat(5 - stars);
+        // Resumen: promedio y total
+        const avg = clean.reduce((s, r) => s + r.estrellas, 0) / clean.length;
+        const avgTxt = avg.toFixed(1).replace(".0", "");
+        const summary = document.getElementById("reviewsSummary");
+        const score = el("div", "summary-score", avgTxt);
+        const summaryStars = el("div", "summary-stars", starsText(Math.round(avg)));
+        summaryStars.setAttribute("role", "img");
+        summaryStars.setAttribute("aria-label", avgTxt + " de 5 estrellas en promedio");
+        const count = el("div", "summary-count",
+            "Basado en " + clean.length + (clean.length === 1 ? " reseña" : " reseñas") + " de clientes");
+        const summaryText = el("div", "summary-text");
+        summaryText.append(summaryStars, count);
+        summary.append(score, summaryText);
+
+        clean.forEach(r => {
+            const card = el("article", "review-card fade");
+
+            const head = el("div", "review-head");
+            head.append(el("span", "review-avatar", r.nombre.charAt(0).toUpperCase()));
+            const who = el("div", "review-who");
+            who.append(el("div", "review-author", r.nombre));
+            const cuando = mesAnio(r.fecha);
+            if (cuando) who.append(el("div", "review-date", cuando));
+            head.append(who);
+
+            const starsEl = el("div", "review-stars", starsText(r.estrellas));
             starsEl.setAttribute("role", "img");
-            starsEl.setAttribute("aria-label", stars + " de 5 estrellas");
+            starsEl.setAttribute("aria-label", r.estrellas + " de 5 estrellas");
 
-            const text = document.createElement("p");
-            text.className = "review-text";
-            text.textContent = "“" + r.texto + "”";
+            card.append(head, starsEl);
 
-            const author = document.createElement("div");
-            author.className = "review-author";
-            author.textContent = r.nombre;
+            if (r.texto) card.append(el("p", "review-text", "“" + r.texto + "”"));
 
-            card.append(starsEl, text, author);
+            if (r.vehiculo) {
+                const veh = el("div", "review-vehicle");
+                veh.append(el("span", null, "Rentó: "), el("strong", null, r.vehiculo));
+                card.append(veh);
+            }
+
             reviewsGrid.appendChild(card);
         });
+
+        // Mostrar solo las primeras y un botón para ver el resto
+        const VISIBLES = 6;
+        const extras = [...reviewsGrid.children].slice(VISIBLES);
+
+        if (extras.length) {
+            extras.forEach(card => { card.hidden = true; });
+
+            const more = el("button", "btn btn-secondary reviews-more",
+                "Ver " + extras.length + " reseñas más");
+            more.type = "button";
+            more.setAttribute("aria-controls", "reviewsGrid");
+            more.addEventListener("click", () => {
+                extras.forEach(card => { card.hidden = false; });
+                more.remove();
+                extras[0].setAttribute("tabindex", "-1");
+                extras[0].focus({ preventScroll: true });
+            });
+
+            const wrap = el("div", "reviews-more-wrap");
+            wrap.append(more);
+            reviewsGrid.after(wrap);
+        }
 
     } else {
         reviewsSection.hidden = true;
